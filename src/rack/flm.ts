@@ -1,5 +1,5 @@
 /* Reader/writer for FL Studio Mobile files: .flmrack, .flmpst and .flm (layout as documented by Honeydew). */
-import { Module, uid } from "../types";
+import { Module, Project, uid } from "../types";
 import { DEFAULT_NOTES, moduleName, newModule, SPECS } from "./specs";
 
 interface Chunk { id: string; data: Uint8Array }
@@ -133,4 +133,81 @@ export function writeRack(rack: Module[]): Uint8Array {
     if (cstm) parts.push(chunk("CSTM", cstm));
     return chunk("RMOd", join(parts));
   }));
+}
+
+function fixedString(value: string, length: number) {
+  const out = new Uint8Array(length);
+  out.set(new TextEncoder().encode(value).subarray(0, length));
+  return out;
+}
+
+function writeRackChunk(kind: number, volume: number, pan: number, rack: Module[], mute = false, solo = false) {
+  const children = join([
+    chunk("RHED", join([u32(0), u32(rack.length + 2), u32(0xffffffff), u32(0xffffffff)])),
+    chunk("RPRM", f32s([volume, pan, +mute, +solo, 0.5, 0.5])),
+    writeRack(rack),
+  ]);
+  return chunk("RACK", join([u32(kind), new TextEncoder().encode("10KR"), children]));
+}
+
+function writeChannelChunk(name: string, order: number, id: number, volume: number, mute: boolean, solo: boolean) {
+  const channelHeader = new Uint8Array(1096);
+  channelHeader.set(fixedString(name, 1024));
+  const headerView = view(channelHeader);
+  headerView.setUint32(1024, 1, true);
+  headerView.setFloat64(1028, order, true);
+  headerView.setFloat32(1036, order / 4, true);
+  headerView.setUint32(1056, +mute, true);
+  headerView.setUint32(1060, +solo, true);
+  headerView.setUint32(1080, id, true);
+  const nameBytes = new TextEncoder().encode(name);
+  const channelChildren = join([
+    chunk("CHHD", channelHeader),
+    chunk("SEND", join([u32(0), f32s([1, Math.min(1, 10 ** (3.3 * volume ** 0.6 - 3)), 1, 0.853, volume])])),
+    chunk("TRKH", chunk("DESc", join([
+      u32(2), u32(0xffffffff), u32(0xffffffff), new Uint8Array(16),
+      fixedString(name, 1024), u32(nameBytes.length), nameBytes,
+    ]))),
+  ]);
+  return chunk("CHNL", join([u32(0x100), new TextEncoder().encode("20HC"), channelChildren]));
+}
+
+export function writeFlmProject(project: Project): Uint8Array {
+  const head = new Uint8Array(368);
+  const headView = view(head);
+  headView.setUint32(0, 4, true);
+  head.set(fixedString(project.name, 256), 8);
+  headView.setFloat64(264, project.bpm, true);
+  headView.setFloat64(272, project.loop.start * project.bpm / 60, true);
+  headView.setFloat64(280, project.loop.end * project.bpm / 60, true);
+
+  const metadata = new Uint8Array(3081);
+  metadata.set(fixedString(new Date().toISOString().replace("T", " ").replace(/:/g, "-").slice(0, 19), 256));
+  metadata.set(fixedString(project.name, 256), 520);
+  const channels = [
+    { name: "Master", volume: project.master.volume, pan: 0.5, mute: false, solo: false, rack: project.master.rack, master: true },
+    ...project.tracks.map((track) => ({ ...track, master: false })),
+  ];
+  const racks = channels.map((channel) =>
+    writeRackChunk(channel.master ? 0 : 0x100, channel.volume, channel.pan, channel.rack, channel.mute, channel.solo),
+  );
+  const channelChunks = channels.map((channel, i) => {
+    if (!channel.master) return writeChannelChunk(channel.name, i, i, channel.volume, channel.mute, channel.solo);
+    const masterHeader = new Uint8Array(1096);
+    masterHeader.set(fixedString("Master", 1024));
+    view(masterHeader).setFloat64(1028, 0, true);
+    return chunk("CHNL", join([
+      u32(0), new TextEncoder().encode("20HC"),
+      chunk("CHHD", masterHeader),
+    ]));
+  });
+  return join([
+    new TextEncoder().encode("10LF"),
+    chunk("HEAD", head),
+    chunk("KEYB", join([u32(2), new TextEncoder().encode("[]")])),
+    chunk("META", metadata),
+    chunk("TDIV", new Uint8Array([4, 4])),
+    ...racks,
+    ...channelChunks,
+  ]);
 }

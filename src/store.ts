@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from "react";
-import { Project, Sample, Track, uid } from "./types";
+import { Module, Project, Sample, Track, uid } from "./types";
 
 function createStore<T extends object>(initial: T) {
   let state = initial;
@@ -21,12 +21,26 @@ export const newTrack = (name: string, extra: Partial<Track> = {}): Track => ({
   id: uid(), name, volume: 0.8531, pan: 0.5, mute: false, solo: false, arm: false, monitor: false, rack: [], ...extra,
 });
 
+let defaultRack: Module[] = [];
+export const setDefaultRack = (rack: Module[]) => { defaultRack = rack; };
+const cloneRack = () => defaultRack.map((module) => ({
+  ...module,
+  uid: uid(),
+  params: [...module.params],
+  common: [...module.common] as Module["common"],
+  notes: module.notes ? [...module.notes] : undefined,
+  cstm: module.cstm ? [...module.cstm] : undefined,
+}));
+
 export const emptyProject = (): Project => ({
   name: "Новый проект",
   bpm: 120,
   metronome: false,
   loop: { on: false, start: 0, end: 8 },
-  tracks: [newTrack("Бит"), newTrack("Вокал", { arm: true })],
+  tracks: [
+    newTrack("Бит"),
+    ...Array.from({ length: 3 }, (_, i) => newTrack(`ONEJAE ${i + 1}`, { rack: cloneRack(), arm: i === 0 })),
+  ],
   master: { volume: 0.8531, rack: [] },
   clips: [],
 });
@@ -75,6 +89,7 @@ export const ui = createStore({
   track: first.tracks[1].id as string, // or "master"
   tool: "select" as "select" | "cut",
   snap: 1, // beats; 0 = off
+  snapEnabled: true,
   pps: 60, // pixels per second
   toast: "",
   modal: "" as "" | "mic" | "export" | "help",

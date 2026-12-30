@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { disableMic, enableMic, listDevices, render, setOutput, toggleMonitor } from "../audio/engine";
 import { Depth, download, encodeWav } from "../audio/wav";
+import { writeFlmProject } from "../rack/flm";
 import { micStore, projectStore, toast, ui, useMic, useProject, useTransport, useUi } from "../store";
 import { Button, Meter, Modal } from "./common";
 
@@ -76,6 +77,7 @@ function MicDialog() {
 
 function ExportDialog() {
   const p = useProject();
+  const [format, setFormat] = useState<"wav" | "flm">("wav");
   const [source, setSource] = useState("mix");
   const [range, setRange] = useState("all");
   const [depth, setDepth] = useState<Depth>(24);
@@ -85,6 +87,13 @@ function ExportDialog() {
 
   const run = async () => {
     const q = projectStore.get().p;
+    if (format === "flm") {
+      const bytes = writeFlmProject(q);
+      download(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: "application/octet-stream" }), `${q.name || "project"}.flm`);
+      toast("Структура проекта сохранена в FLM; аудиоклипы нужно экспортировать отдельно в WAV");
+      close();
+      return;
+    }
     const clips = q.clips.filter((c) => source === "mix" || c.trackId === source);
     const useRange = range === "range" && hasRange;
     const from = useRange ? q.loop.start : 0;
@@ -105,36 +114,51 @@ function ExportDialog() {
   };
 
   return (
-    <Modal title="Скачать WAV" onClose={close}>
+    <Modal title="Экспорт проекта" onClose={close}>
       <div className="space-y-3">
         <label className={label}>
-          Что
-          <select className={field} value={source} onChange={(e) => setSource(e.target.value)}>
-            <option value="mix">Весь микс</option>
-            {p.tracks.map((t) => <option key={t.id} value={t.id}>Только дорожка «{t.name}»</option>)}
+          Формат
+          <select className={field} value={format} onChange={(e) => setFormat(e.target.value as "wav" | "flm")}>
+            <option value="wav">WAV — аудио</option>
+            <option value="flm">FLM — проект и эффекты</option>
           </select>
         </label>
-        <label className={label}>
-          Участок
-          <select className={field} value={range} onChange={(e) => setRange(e.target.value)}>
-            <option value="all">Весь трек с хвостами эффектов</option>
-            {hasRange && <option value="range">Выделенный диапазон</option>}
-          </select>
-        </label>
-        <label className={label}>
-          Качество
-          <select className={field} value={depth} onChange={(e) => setDepth(+e.target.value as Depth)}>
-            <option value={16}>16 бит</option>
-            <option value={24}>24 бита</option>
-            <option value={32}>32 бита float</option>
-          </select>
-        </label>
-        <label className="flex items-center gap-2 text-[13px]">
-          <input type="checkbox" className="accent-amber-400" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} />
-          Нормализовать до −0.3 дБ (без клиппинга)
-        </label>
+        {format === "wav" ? (
+          <>
+            <label className={label}>
+              Что
+              <select className={field} value={source} onChange={(e) => setSource(e.target.value)}>
+                <option value="mix">Весь микс</option>
+                {p.tracks.map((t) => <option key={t.id} value={t.id}>Только дорожка «{t.name}»</option>)}
+              </select>
+            </label>
+            <label className={label}>
+              Участок
+              <select className={field} value={range} onChange={(e) => setRange(e.target.value)}>
+                <option value="all">Весь трек с хвостами эффектов</option>
+                {hasRange && <option value="range">Выделенный диапазон</option>}
+              </select>
+            </label>
+            <label className={label}>
+              Качество
+              <select className={field} value={depth} onChange={(e) => setDepth(+e.target.value as Depth)}>
+                <option value={16}>16 бит</option>
+                <option value={24}>24 бита</option>
+                <option value={32}>32 бита float</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 text-[13px]">
+              <input type="checkbox" className="accent-amber-400" checked={normalize} onChange={(e) => setNormalize(e.target.checked)} />
+              Нормализовать до −0.3 дБ (без клиппинга)
+            </label>
+          </>
+        ) : (
+          <p className="text-xs leading-relaxed text-neutral-400">
+            В FLM сохраняются дорожки и эффекты. Аудиоклипы экспортируются отдельно в WAV.
+          </p>
+        )}
         <Button className="h-10 w-full bg-amber-400 font-medium text-neutral-950 hover:bg-amber-300" disabled={busy} onClick={() => void run()}>
-          {busy ? "Рендер…" : "Скачать"}
+          {busy ? "Рендер…" : format === "wav" ? "Скачать WAV" : "Скачать FLM"}
         </Button>
       </div>
     </Modal>
