@@ -91,7 +91,7 @@ export default function TopBar() {
         <Button title="Выделение (V)" active={u.tool === "select"} onClick={() => ui.set({ tool: "select" })}><Icon name="cursor" /></Button>
         <Button title="Ножницы: клик по клипу режет его (C)" active={u.tool === "cut"} onClick={() => ui.set({ tool: "cut" })}><Icon name="scissors" /></Button>
         <select
-          aria-label="Привязка к сетке" value={u.snap} onChange={(e) => { ui.set({ snap: +e.target.value }); e.target.blur(); }}
+          aria-label="Шаг сетки" value={u.snap} onChange={(e) => { const snap = +e.target.value; ui.set({ snap, snapEnabled: snap > 0 }); e.target.blur(); }}
           className="h-8 rounded-md bg-neutral-800 px-1.5 text-[13px] outline-none"
         >
           <option value={4}>Сетка: такт</option>
@@ -100,6 +100,13 @@ export default function TopBar() {
           <option value={0.25}>Сетка: 1/16</option>
           <option value={0}>Без сетки</option>
         </select>
+        <Button
+          title={u.snapEnabled ? "Отключить автопривязку к сетке" : "Включить автопривязку к сетке"}
+          active={u.snapEnabled}
+          onClick={() => ui.set({ snapEnabled: !u.snapEnabled, snap: u.snap || 1 })}
+        >
+          {u.snapEnabled ? "Привязка" : "Свободно"}
+        </Button>
         <Button title="Отменить (Ctrl+Z)" onClick={undo}><Icon name="undo" /></Button>
         <Button title="Повторить (Ctrl+Y)" onClick={redo}><Icon name="redo" /></Button>
       </div>
@@ -113,7 +120,7 @@ export default function TopBar() {
         <Button onClick={addTrack} title="Добавить дорожку"><Icon name="plus" /> Дорожка</Button>
         <Button title="Новый проект" onClick={newProject}>Новый</Button>
         <Button title="Сохранить проект в файл (Ctrl+S)" onClick={() => { download(packProject(), `${p.name || "project"}.hdstudio`); toast("Проект сохранён"); }}>Сохранить</Button>
-        <Button onClick={() => ui.set({ modal: "export" })} className="bg-amber-400 font-medium text-neutral-950 hover:bg-amber-300">Скачать WAV</Button>
+        <Button onClick={() => ui.set({ modal: "export" })} className="bg-amber-400 font-medium text-neutral-950 hover:bg-amber-300">Экспорт</Button>
         <Button title="Горячие клавиши" onClick={() => ui.set({ modal: "help" })} className="w-8 px-0">?</Button>
         <Button title="Рак эффектов" active={u.rackOpen} onClick={() => ui.set({ rackOpen: !u.rackOpen })}><Icon name="sliders" /></Button>
         <span className="h-7"><span className="flex h-full"><Meter vertical level={master} /></span></span>

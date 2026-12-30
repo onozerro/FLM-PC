@@ -14,8 +14,8 @@ const selected = () => {
 };
 
 export function snapTime(t: number, force = false) {
-  const { snap } = ui.get();
-  if (!snap && !force) return Math.max(0, t);
+  const { snap, snapEnabled } = ui.get();
+  if ((!snapEnabled || !snap) && !force) return Math.max(0, t);
   const step = (60 / project().bpm) * (snap || 1);
   return Math.max(0, Math.round(t / step) * step);
 }
